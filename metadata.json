@@ -1,0 +1,6 @@
+{
+  "name": "AI Viral Studio",
+  "description": "Learn the exact AI video workflow behind millions of views and monthly creator payouts across TikTok, Instagram Reels, and Facebook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
