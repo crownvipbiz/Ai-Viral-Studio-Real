@@ -38,6 +38,7 @@ export default function App() {
   const [language, setLanguage] = useState<Language>('urdu');
   const [highlightedRegion, setHighlightedRegion] = useState<'pakistan' | 'international'>('pakistan');
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => isAdminLocation());
+  const [adminVisitNonce, setAdminVisitNonce] = useState<number>(0);
   const [showLeadModal, setShowLeadModal] = useState<boolean>(
     () => !isAdminLocation() && !hasVisitorSubmittedLead(),
   );
@@ -82,6 +83,7 @@ export default function App() {
       window.location.hash = ADMIN_HASH;
     }
     setShowLeadModal(false);
+    setAdminVisitNonce((n) => n + 1);
     setIsAdminRoute(true);
   }, []);
 
@@ -105,7 +107,7 @@ export default function App() {
             </div>
           }
         >
-          <AdminPortal onExitAdmin={handleExitAdmin} />
+          <AdminPortal key={adminVisitNonce} onExitAdmin={handleExitAdmin} />
         </Suspense>
       </MotionConfig>
     );

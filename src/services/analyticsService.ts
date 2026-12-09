@@ -379,13 +379,17 @@ function loadLocalRows(): VisitorLeadRow[] {
   }
 }
 
-function saveLocalRows(rows: VisitorLeadRow[]) {
+function persistLocalMirror(rows: VisitorLeadRow[]) {
   try {
     localStorage.setItem(STORAGE_KEYS.localRows, JSON.stringify(rows));
-    notifyLocalListeners(rows);
   } catch {
     // Ignore storage quota restrictions
   }
+}
+
+function saveLocalRows(rows: VisitorLeadRow[]) {
+  persistLocalMirror(rows);
+  notifyLocalListeners(rows);
 }
 
 function upsertLocalRow(
@@ -482,7 +486,7 @@ export async function recordInitialVisit(): Promise<void> {
   const supabase = STORAGE_PROVIDER === 'supabase' ? getSupabaseClient() : null;
   if (supabase) {
     try {
-      await supabase.from(SUPABASE_CONFIG.tableName).upsert(
+      const { error } = await supabase.from(SUPABASE_CONFIG.tableName).upsert(
         {
           session_id: sessionId,
           country,
@@ -498,8 +502,11 @@ export async function recordInitialVisit(): Promise<void> {
           ignoreDuplicates: true,
         },
       );
-    } catch {
-      // Fail silently so visitor browsing is never interrupted
+      if (error) {
+        console.error('[analytics] recordInitialVisit upsert failed:', error.message);
+      }
+    } catch (err) {
+      console.error('[analytics] recordInitialVisit exception:', err);
     }
   }
 
@@ -592,7 +599,7 @@ export async function submitVisitorLead(params: {
   const supabase = STORAGE_PROVIDER === 'supabase' ? getSupabaseClient() : null;
   if (supabase) {
     try {
-      await supabase.from(SUPABASE_CONFIG.tableName).upsert(
+      const { error } = await supabase.from(SUPABASE_CONFIG.tableName).upsert(
         {
           session_id: sessionId,
           full_name: cleanName,
@@ -608,8 +615,11 @@ export async function submitVisitorLead(params: {
         },
         { onConflict: 'session_id' },
       );
-    } catch {
-      // Local mirror preserves lead if offline
+      if (error) {
+        console.error('[analytics] submitVisitorLead upsert failed:', error.message);
+      }
+    } catch (err) {
+      console.error('[analytics] submitVisitorLead exception:', err);
     }
   }
 
@@ -641,36 +651,29 @@ export async function trackWhatsAppClick(): Promise<void> {
   const supabase = STORAGE_PROVIDER === 'supabase' ? getSupabaseClient() : null;
   if (!supabase) return;
 
-  try {
-    const { data, error } = await supabase
-      .from(SUPABASE_CONFIG.tableName)
-      .update({
-        clicked_whatsapp: true,
-        updated_at: now,
-      })
-      .eq('session_id', sessionId)
-      .select('session_id');
+  const payload: Record<string, unknown> = {
+    session_id: sessionId,
+    country: row.country,
+    device_type: row.device_type,
+    browser_os: row.browser_os,
+    traffic_source: row.traffic_source,
+    clicked_whatsapp: true,
+    updated_at: now,
+  };
+  if (row.full_name) payload.full_name = row.full_name;
+  if (row.city) payload.city = row.city;
+  if (row.whatsapp_number) payload.whatsapp_number = row.whatsapp_number;
+  if (row.clicked_gumroad) payload.clicked_gumroad = true;
 
-    if (error || !data || data.length === 0) {
-      await supabase.from(SUPABASE_CONFIG.tableName).upsert(
-        {
-          session_id: sessionId,
-          full_name: row.full_name,
-          country: row.country,
-          city: row.city,
-          whatsapp_number: row.whatsapp_number,
-          device_type: row.device_type,
-          browser_os: row.browser_os,
-          traffic_source: row.traffic_source,
-          clicked_whatsapp: true,
-          clicked_gumroad: row.clicked_gumroad,
-          updated_at: now,
-        },
-        { onConflict: 'session_id' },
-      );
+  try {
+    const { error } = await supabase
+      .from(SUPABASE_CONFIG.tableName)
+      .upsert(payload, { onConflict: 'session_id' });
+    if (error) {
+      console.error('[analytics] trackWhatsAppClick upsert failed:', error.message);
     }
-  } catch {
-    // Ignore transient network errors on outbound redirect
+  } catch (err) {
+    console.error('[analytics] trackWhatsAppClick exception:', err);
   }
 }
 
@@ -699,36 +702,29 @@ export async function trackGumroadClick(optionalCountry?: string): Promise<void>
   const supabase = STORAGE_PROVIDER === 'supabase' ? getSupabaseClient() : null;
   if (!supabase) return;
 
-  try {
-    const { data, error } = await supabase
-      .from(SUPABASE_CONFIG.tableName)
-      .update({
-        clicked_gumroad: true,
-        updated_at: now,
-      })
-      .eq('session_id', sessionId)
-      .select('session_id');
+  const payload: Record<string, unknown> = {
+    session_id: sessionId,
+    country: row.country,
+    device_type: row.device_type,
+    browser_os: row.browser_os,
+    traffic_source: row.traffic_source,
+    clicked_gumroad: true,
+    updated_at: now,
+  };
+  if (row.full_name) payload.full_name = row.full_name;
+  if (row.city) payload.city = row.city;
+  if (row.whatsapp_number) payload.whatsapp_number = row.whatsapp_number;
+  if (row.clicked_whatsapp) payload.clicked_whatsapp = true;
 
-    if (error || !data || data.length === 0) {
-      await supabase.from(SUPABASE_CONFIG.tableName).upsert(
-        {
-          session_id: sessionId,
-          full_name: row.full_name,
-          country: row.country,
-          city: row.city,
-          whatsapp_number: row.whatsapp_number,
-          device_type: row.device_type,
-          browser_os: row.browser_os,
-          traffic_source: row.traffic_source,
-          clicked_whatsapp: row.clicked_whatsapp,
-          clicked_gumroad: true,
-          updated_at: now,
-        },
-        { onConflict: 'session_id' },
-      );
+  try {
+    const { error } = await supabase
+      .from(SUPABASE_CONFIG.tableName)
+      .upsert(payload, { onConflict: 'session_id' });
+    if (error) {
+      console.error('[analytics] trackGumroadClick upsert failed:', error.message);
     }
-  } catch {
-    // Ignore transient network errors on outbound redirect
+  } catch (err) {
+    console.error('[analytics] trackGumroadClick exception:', err);
   }
 }
 
@@ -758,6 +754,7 @@ export async function fetchVisitorLeads(): Promise<FetchLeadsResult> {
       .limit(1000);
 
     if (error) {
+      console.error('[analytics] fetchVisitorLeads failed:', error.message);
       return {
         rows: localRows,
         source: 'local',
@@ -766,14 +763,15 @@ export async function fetchVisitorLeads(): Promise<FetchLeadsResult> {
     }
 
     const remoteRows = (Array.isArray(data) ? data : []) as VisitorLeadRow[];
-    // Keep local mirror synced with latest Supabase rows (including empty after reset)
-    saveLocalRows(remoteRows);
+    // Persist cache quietly without triggering localListeners (prevents refresh loop)
+    persistLocalMirror(remoteRows);
 
     return {
       rows: remoteRows,
       source: 'supabase',
     };
   } catch (err) {
+    console.error('[analytics] fetchVisitorLeads exception:', err);
     return {
       rows: localRows,
       source: 'local',
@@ -830,13 +828,21 @@ export async function resetAllVisitorLeads(): Promise<{
 export function subscribeToVisitorLeads(
   onUpdate: (reason: 'realtime' | 'local') => void,
 ): () => void {
-  const localCb = () => onUpdate('local');
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  const emitDebounced = (reason: 'realtime' | 'local') => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      onUpdate(reason);
+    }, 250);
+  };
+
+  const localCb = () => emitDebounced('local');
   localListeners.add(localCb);
   ensureBroadcastChannel();
 
   const onStorage = (e: StorageEvent) => {
     if (e.key === STORAGE_KEYS.localRows) {
-      onUpdate('local');
+      emitDebounced('local');
     }
   };
   window.addEventListener('storage', onStorage);
@@ -853,13 +859,14 @@ export function subscribeToVisitorLeads(
             table: SUPABASE_CONFIG.tableName,
           },
           () => {
-            onUpdate('realtime');
+            emitDebounced('realtime');
           },
         )
         .subscribe()
     : null;
 
   return () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
     localListeners.delete(localCb);
     window.removeEventListener('storage', onStorage);
     if (supabase && channel) {

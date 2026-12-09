@@ -7,8 +7,7 @@
  *   - Footer: Subtle lock icon at bottom-right corner of footer
  * ============================================================================
  */
-export const ADMIN_DASHBOARD_PASSWORD = 'aAAarhamZaidCo9';
-export const ADMIN_SESSION_STORAGE_KEY = 'ai_viral_studio_admin_auth';
+export const ADMIN_DASHBOARD_PASSWORD = '@aAAarhamZaidCo9';
 
 export const ADMIN_ROUTES = ['/admin', '/admin/'] as const;
 export const ADMIN_HASH = '#admin';

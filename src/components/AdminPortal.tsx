@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import {
   ADMIN_DASHBOARD_PASSWORD,
-  ADMIN_SESSION_STORAGE_KEY,
   SUPABASE_CONFIG,
 } from '../config/adminConfig';
 import {
@@ -121,18 +120,8 @@ function sanitizePhoneForWhatsApp(raw?: string | null): string {
   return (raw || '').replace(/[^\d]/g, '');
 }
 
-function readStoredAdminAuth(): boolean {
-  try {
-    return sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
 export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
-    readStoredAdminAuth(),
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -190,23 +179,36 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showResetConfirm, isResetting]);
 
-  const refreshData = useCallback(async () => {
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('ai_viral_studio_admin_auth');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  const refreshData = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
     const requestId = ++fetchRequestIdRef.current;
-    setLoading(true);
+    if (!silent) {
+      setLoading(true);
+    }
     const result = await fetchVisitorLeads();
     if (requestId !== fetchRequestIdRef.current) return;
     setRows(result.rows);
     setDataSource(result.source);
     setSyncError(result.errorMessage);
     setLastSyncedAt(new Date().toISOString());
-    setLoading(false);
+    if (!silent) {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    void refreshData();
+    void refreshData({ silent: false });
     const unsubscribe = subscribeToVisitorLeads(() => {
-      void refreshData();
+      void refreshData({ silent: true });
     });
     return unsubscribe;
   }, [isAuthenticated, refreshData]);
@@ -335,22 +337,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
       setLoginError('Incorrect password. Please try again.');
       return;
     }
-    try {
-      sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, 'true');
-    } catch {
-      // Ignore storage restrictions
-    }
     setLoginError('');
     setPasswordInput('');
     setIsAuthenticated(true);
   };
 
   const handleLockPortal = () => {
-    try {
-      sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignore storage restrictions
-    }
     setIsAuthenticated(false);
   };
 
@@ -529,7 +521,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           </form>
 
           <p className="mt-5 border-t border-zinc-100 pt-4 text-[11px] leading-relaxed text-zinc-500">
-            Session stays unlocked during your active browser session until you click Lock or close the tab.
+            Protected access — password is required each time you open the Admin Portal or refresh the page.
           </p>
         </div>
       </div>
@@ -638,9 +630,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+                dataSource === 'supabase'
+                  ? 'border-green-200 bg-green-50 text-green-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span>{dataSource === 'supabase' ? 'Live Synced' : 'Local Cache'}</span>
+            </span>
+
             <button
               type="button"
-              onClick={() => void refreshData()}
+              onClick={() => void refreshData({ silent: false })}
               disabled={loading}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-60 whitespace-nowrap"
             >
