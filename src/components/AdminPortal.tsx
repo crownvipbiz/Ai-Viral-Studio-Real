@@ -24,7 +24,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ADMIN_DASHBOARD_PASSWORD, SUPABASE_CONFIG } from '../config/adminConfig';
+import {
+  ADMIN_DASHBOARD_PASSWORD,
+  ADMIN_SESSION_STORAGE_KEY,
+  SUPABASE_CONFIG,
+} from '../config/adminConfig';
 import {
   computeAnalyticsSummary,
   fetchVisitorLeads,
@@ -117,8 +121,18 @@ function sanitizePhoneForWhatsApp(raw?: string | null): string {
   return (raw || '').replace(/[^\d]/g, '');
 }
 
+function readStoredAdminAuth(): boolean {
+  try {
+    return sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
+    readStoredAdminAuth(),
+  );
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -312,17 +326,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
 
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!passwordInput.trim()) {
+    const cleanedPassword = passwordInput.trim();
+    if (!cleanedPassword) {
       setLoginError('Please enter your admin password.');
       return;
     }
-    if (passwordInput !== ADMIN_DASHBOARD_PASSWORD) {
+    if (cleanedPassword !== ADMIN_DASHBOARD_PASSWORD) {
       setLoginError('Incorrect password. Please try again.');
       return;
+    }
+    try {
+      sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, 'true');
+    } catch {
+      // Ignore storage restrictions
     }
     setLoginError('');
     setPasswordInput('');
     setIsAuthenticated(true);
+  };
+
+  const handleLockPortal = () => {
+    try {
+      sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+    setIsAuthenticated(false);
   };
 
   const handleConfirmReset = async () => {
@@ -473,12 +502,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 hover:text-zinc-700"
+                  aria-pressed={showPassword}
+                  className="absolute right-1.5 top-1/2 flex min-h-[36px] min-w-[36px] -translate-y-1/2 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <Eye className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
               </div>
@@ -499,9 +529,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           </form>
 
           <p className="mt-5 border-t border-zinc-100 pt-4 text-[11px] leading-relaxed text-zinc-500">
-            Configure your custom password in{' '}
-            <code className="font-mono text-zinc-700">src/config/adminConfig.ts</code> or via{' '}
-            <code className="font-mono text-zinc-700">VITE_ADMIN_PASSWORD</code>.
+            Session stays unlocked during your active browser session until you click Lock or close the tab.
           </p>
         </div>
       </div>
@@ -650,7 +678,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
 
             <button
               type="button"
-              onClick={() => setIsAuthenticated(false)}
+              onClick={handleLockPortal}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-800 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
