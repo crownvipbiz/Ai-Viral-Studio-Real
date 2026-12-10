@@ -3,12 +3,12 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   Calendar,
   Check,
   CheckCircle2,
   Copy,
   Download,
-  ExternalLink,
   Eye,
   EyeOff,
   Globe,
@@ -21,7 +21,6 @@ import {
   Search,
   ShoppingBag,
   TrendingUp,
-  Users,
   X,
 } from 'lucide-react';
 import {
@@ -31,9 +30,14 @@ import {
 import {
   computeAnalyticsSummary,
   fetchVisitorLeads,
-  isSubmittedLead,
+  getRowCity,
+  getRowCountry,
+  getRowGumroadClicked,
+  getRowTrafficSource,
+  getRowWhatsAppClicked,
   resetAllVisitorLeads,
   subscribeToVisitorLeads,
+  type TrafficSource,
   type VisitorLeadRow,
 } from '../services/analyticsService';
 
@@ -41,21 +45,25 @@ interface AdminPortalProps {
   onExitAdmin: () => void;
 }
 
-type LeadTableFilter = 'all' | 'submitted' | 'whatsapp' | 'gumroad';
+type TableFilter =
+  | 'all'
+  | 'instagram'
+  | 'facebook'
+  | 'tiktok'
+  | 'whatsapp'
+  | 'gumroad';
 type DatePresetFilter = 'all' | 'today' | 'last7' | 'thisMonth' | 'custom';
 
 const SUPABASE_SETUP_SQL = `create table if not exists public.visitor_leads (
   id uuid default gen_random_uuid() primary key,
   session_id text unique not null,
-  full_name text,
-  country text default 'Unknown',
-  city text,
-  whatsapp_number text,
+  traffic_source text default 'Direct / Other',
+  ip_country text default 'Unknown',
+  ip_city text,
   device_type text,
   browser_os text,
-  traffic_source text,
-  clicked_whatsapp boolean default false,
-  clicked_gumroad boolean default false,
+  whatsapp_clicked boolean default false,
+  gumroad_clicked boolean default false,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -70,6 +78,32 @@ create policy "Allow anon read/write visitor_leads"
   with check (true);
 
 alter publication supabase_realtime add table public.visitor_leads;`;
+
+const SOURCE_STYLE: Record<
+  TrafficSource,
+  { badge: string; bar: string; accent: string }
+> = {
+  Instagram: {
+    badge: 'border-pink-200 bg-pink-50 text-pink-700',
+    bar: 'from-pink-500 to-amber-400',
+    accent: 'text-pink-700',
+  },
+  Facebook: {
+    badge: 'border-blue-200 bg-blue-50 text-blue-700',
+    bar: 'from-blue-600 to-sky-400',
+    accent: 'text-blue-700',
+  },
+  TikTok: {
+    badge: 'border-zinc-300 bg-zinc-100 text-zinc-800',
+    bar: 'from-zinc-700 to-red-500',
+    accent: 'text-zinc-800',
+  },
+  'Direct / Other': {
+    badge: 'border-amber-200 bg-amber-50 text-amber-800',
+    bar: 'from-amber-400 to-yellow-400',
+    accent: 'text-amber-700',
+  },
+};
 
 function formatTimestamp(iso?: string): string {
   if (!iso) return '—';
@@ -116,10 +150,6 @@ function escapeCsvCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-function sanitizePhoneForWhatsApp(raw?: string | null): string {
-  return (raw || '').replace(/[^\d]/g, '');
-}
-
 export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
@@ -135,14 +165,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
   );
   const [copiedSql, setCopiedSql] = useState(false);
 
-  // Date & Month Filters (affect KPIs, Country Breakdown, Table, and CSV)
+  // Date & Month Filters (affect KPIs, Traffic Sources, Country Breakdown, Table, and CSV)
   const [datePreset, setDatePreset] = useState<DatePresetFilter>('all');
   const [selectedMonth, setSelectedMonth] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
 
   // Table Search & Action Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [tableFilter, setTableFilter] = useState<LeadTableFilter>('all');
+  const [tableFilter, setTableFilter] = useState<TableFilter>('all');
   const [countryFilter, setCountryFilter] = useState('all');
 
   // Reset Data Confirmation Modal & Toast
@@ -232,7 +262,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
     return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
   }, [rows]);
 
-  // Apply Date / Month filter across ALL dashboard KPIs, country breakdown, table, and CSV
+  // Apply Date / Month filter across ALL dashboard KPIs, source breakdown, country breakdown, table, and CSV
   const dateFilteredRows = useMemo(() => {
     if (datePreset === 'all' && !selectedMonth && !selectedDate) {
       return rows;
@@ -242,7 +272,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
     const todayKey = getLocalDateKey(now);
     const thisMonthKey = getLocalMonthKey(now);
 
-    const sevenDaysStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    const sevenDaysStart = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 6,
+    );
     sevenDaysStart.setHours(0, 0, 0, 0);
 
     return rows.filter((row) => {
@@ -278,7 +312,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
   const distinctCountries = useMemo(() => {
     const set = new Set<string>();
     dateFilteredRows.forEach((r) => {
-      if (r.country && r.country.trim()) set.add(r.country.trim());
+      set.add(getRowCountry(r));
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [dateFilteredRows]);
@@ -286,24 +320,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return dateFilteredRows.filter((row) => {
-      if (countryFilter !== 'all' && row.country !== countryFilter) {
+      const rowCountry = getRowCountry(row);
+      const rowCity = getRowCity(row) || '';
+      const rowSource = getRowTrafficSource(row);
+      const waClicked = getRowWhatsAppClicked(row);
+      const gumroadClicked = getRowGumroadClicked(row);
+
+      if (countryFilter !== 'all' && rowCountry !== countryFilter) {
         return false;
       }
 
-      if (tableFilter === 'submitted' && !isSubmittedLead(row)) return false;
-      if (tableFilter === 'whatsapp' && !row.clicked_whatsapp) return false;
-      if (tableFilter === 'gumroad' && !row.clicked_gumroad) return false;
+      if (tableFilter === 'instagram' && rowSource !== 'Instagram') return false;
+      if (tableFilter === 'facebook' && rowSource !== 'Facebook') return false;
+      if (tableFilter === 'tiktok' && rowSource !== 'TikTok') return false;
+      if (tableFilter === 'whatsapp' && !waClicked) return false;
+      if (tableFilter === 'gumroad' && !gumroadClicked) return false;
 
       if (!q) return true;
 
       return (
-        (row.full_name || '').toLowerCase().includes(q) ||
-        (row.country || '').toLowerCase().includes(q) ||
-        (row.city || '').toLowerCase().includes(q) ||
-        (row.whatsapp_number || '').toLowerCase().includes(q) ||
+        rowSource.toLowerCase().includes(q) ||
+        rowCountry.toLowerCase().includes(q) ||
+        rowCity.toLowerCase().includes(q) ||
         (row.device_type || '').toLowerCase().includes(q) ||
-        (row.browser_os || '').toLowerCase().includes(q) ||
-        (row.traffic_source || '').toLowerCase().includes(q)
+        (row.browser_os || '').toLowerCase().includes(q)
       );
     });
   }, [dateFilteredRows, searchQuery, tableFilter, countryFilter]);
@@ -364,7 +404,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
     if (result.success) {
       showToast(
         'success',
-        'All visitor leads deleted and dashboard metrics reset to 0.',
+        'All visitor records deleted and dashboard metrics reset to 0.',
       );
     } else {
       showToast(
@@ -377,28 +417,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
   const handleExportCsv = () => {
     const headers = [
       'Date & Time',
-      'Full Name',
-      'WhatsApp Number',
-      'Country',
-      'City',
+      'Traffic Source',
+      'IP Country',
+      'IP City',
       'Device Type',
       'Browser & OS',
-      'Traffic Source',
       'WhatsApp Clicked',
       'Gumroad Clicked',
     ];
 
     const csvRows = filteredRows.map((row) => [
       formatTimestamp(row.updated_at || row.created_at),
-      row.full_name || 'Anonymous Visitor',
-      row.whatsapp_number || 'Not submitted',
-      row.country || 'Unknown',
-      row.city || '—',
+      getRowTrafficSource(row),
+      getRowCountry(row),
+      getRowCity(row) || '—',
       row.device_type || 'Unknown',
       row.browser_os || 'Unknown',
-      row.traffic_source || 'Direct',
-      row.clicked_whatsapp ? 'Yes' : 'No',
-      row.clicked_gumroad ? 'Yes' : 'No',
+      getRowWhatsAppClicked(row) ? 'Yes' : 'No',
+      getRowGumroadClicked(row) ? 'Yes' : 'No',
     ]);
 
     const csvContent =
@@ -412,7 +448,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
     const link = document.createElement('a');
     const dateStamp = new Date().toISOString().slice(0, 10);
     link.href = url;
-    link.setAttribute('download', `ai-viral-studio-visitor-leads-${dateStamp}.csv`);
+    link.setAttribute('download', `ai-viral-studio-traffic-${dateStamp}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -459,7 +495,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                 Owner Admin Panel
               </h1>
               <p className="text-xs text-zinc-500">
-                Enter your private password to open live Supabase analytics &amp; leads.
+                Enter your private password to view live visits, traffic sources &amp; click metrics.
               </p>
             </div>
           </div>
@@ -579,7 +615,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                   Reset All Dashboard Data?
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 sm:text-sm">
-                  Are you sure you want to permanently delete all leads and reset all dashboard metrics to zero?
+                  Are you sure you want to permanently delete all recorded visits and reset all traffic &amp; click metrics to zero?
                 </p>
               </div>
             </div>
@@ -618,7 +654,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
               /
             </span>
             <span className="text-xs font-medium text-zinc-600 sm:text-sm whitespace-nowrap">
-              Live Analytics &amp; Leads
+              Live Traffic &amp; Clicks
             </span>
             <span
               className={`hidden text-xs font-medium md:inline ${
@@ -692,7 +728,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6">
-        {/* Conditional Supabase Table / RLS Setup Helper if needed */}
+        {/* Conditional Supabase Table / RLS Setup Helper */}
         {syncError && (
           <section className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs text-zinc-700">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -837,7 +873,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           </div>
         </section>
 
-        {/* 1. Summary KPI Cards */}
+        {/* 1. Primary KPI Cards */}
         <section aria-label="Summary Metrics">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="font-display text-xl font-extrabold text-zinc-800 sm:text-2xl">
@@ -848,30 +884,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-zinc-200 bg-white p-4">
               <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-                <span>Total Visits</span>
+                <span>Total Website Visits</span>
                 <MousePointerClick className="h-4 w-4 text-zinc-400" />
               </div>
               <div className="mt-2 font-mono text-2xl font-bold text-zinc-800 tabular-nums">
                 {summary.totalVisits}
               </div>
               <p className="mt-1 text-[11px] text-zinc-500">
-                Unique visitor sessions
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-zinc-200 bg-white p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-                <span>Total Leads Submitted</span>
-                <Users className="h-4 w-4 text-red-500" />
-              </div>
-              <div className="mt-2 font-mono text-2xl font-bold text-zinc-800 tabular-nums">
-                {summary.totalLeadsSubmitted}
-              </div>
-              <p className="mt-1 text-[11px] text-zinc-500">
-                Completed entry modal
+                Anonymous visitor sessions
               </p>
             </div>
 
@@ -884,7 +907,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                 {summary.whatsappBuyClicks}
               </div>
               <p className="mt-1 text-[11px] text-zinc-500">
-                Visitors clicking WhatsApp
+                Visitors clicking WhatsApp CTA
               </p>
             </div>
 
@@ -903,7 +926,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
 
             <div className="rounded-xl border border-red-200 bg-white p-4">
               <div className="flex items-center justify-between text-xs font-medium text-red-700">
-                <span>Conversion Rate</span>
+                <span>CTA Conversion Rate</span>
                 <TrendingUp className="h-4 w-4 text-red-600" />
               </div>
               <div className="mt-2 font-mono text-2xl font-bold text-red-600 tabular-nums">
@@ -916,16 +939,86 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           </div>
         </section>
 
-        {/* 2. Country Breakdown */}
+        {/* 2. Traffic Source Breakdown */}
         <section
-          aria-label="Country Breakdown"
+          aria-label="Traffic Source Breakdown"
+          className="rounded-xl border border-zinc-200 bg-white p-5"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-red-600" />
+              <h2 className="font-display text-base font-bold text-zinc-800">
+                Traffic Source Breakdown
+              </h2>
+            </div>
+            <span className="text-xs text-zinc-500">
+              Auto-detected via URL tags, in-app browsers &amp; referrer
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {summary.trafficSourceBreakdown.map((item) => {
+              const style = SOURCE_STYLE[item.source];
+              return (
+                <div
+                  key={item.source}
+                  className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${style.badge}`}
+                    >
+                      {item.source}
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-zinc-600 tabular-nums">
+                      {item.sharePercent}%
+                    </span>
+                  </div>
+
+                  <div className={`mt-3 font-mono text-2xl font-bold tabular-nums ${style.accent}`}>
+                    {item.visits}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    {item.visits === 1 ? 'visit' : 'visits'} recorded
+                  </p>
+
+                  <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${style.bar}`}
+                      style={{ width: `${item.sharePercent}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-zinc-200 pt-2.5 text-[11px] text-zinc-600 tabular-nums">
+                    <span>
+                      WhatsApp:{' '}
+                      <strong className="font-mono text-green-700">
+                        {item.whatsappClicks}
+                      </strong>
+                    </span>
+                    <span>
+                      Gumroad:{' '}
+                      <strong className="font-mono text-amber-700">
+                        {item.gumroadClicks}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 3. IP-Detected Country Breakdown */}
+        <section
+          aria-label="IP-Detected Country Breakdown"
           className="rounded-xl border border-zinc-200 bg-white"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-5 py-4">
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-amber-600" />
               <h2 className="font-display text-base font-bold text-zinc-800">
-                Country Breakdown
+                IP-Detected Country Breakdown
               </h2>
             </div>
             <span className="text-xs text-zinc-500 tabular-nums">
@@ -943,9 +1036,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                 <thead>
                   <tr className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
                     <th className="px-5 py-3">Country</th>
-                    <th className="px-5 py-3">Top Cities</th>
+                    <th className="px-5 py-3">Top IP Cities</th>
                     <th className="px-5 py-3 text-right">Visits</th>
-                    <th className="px-5 py-3 text-right">Leads</th>
                     <th className="px-5 py-3 text-right">WhatsApp</th>
                     <th className="px-5 py-3 text-right">Gumroad</th>
                     <th className="px-5 py-3 text-right">Share</th>
@@ -972,9 +1064,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                         </td>
                         <td className="px-5 py-3 text-right font-mono text-xs font-medium text-zinc-700 tabular-nums">
                           {row.visits}
-                        </td>
-                        <td className="px-5 py-3 text-right font-mono text-xs font-semibold text-zinc-800 tabular-nums">
-                          {row.leads}
                         </td>
                         <td className="px-5 py-3 text-right font-mono text-xs font-semibold text-green-700 tabular-nums">
                           {row.whatsappClicks}
@@ -1004,18 +1093,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           )}
         </section>
 
-        {/* 3. Live Visitors & Leads Table */}
+        {/* 4. Live Visitor Sessions Table */}
         <section
-          aria-label="Live Visitors and Leads Table"
+          aria-label="Live Visitor Sessions Table"
           className="rounded-xl border border-zinc-200 bg-white"
         >
           <div className="flex flex-col gap-4 border-b border-zinc-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-zinc-800">
-                Live Visitors &amp; Leads ({filteredRows.length})
+                Live Visitor Sessions ({filteredRows.length})
               </h2>
               <p className="text-xs text-zinc-500">
-                Updates live via Supabase Realtime whenever visitors land, submit details, or click checkout buttons.
+                Updates live via Supabase Realtime whenever visitors land or click WhatsApp / Gumroad buttons.
               </p>
             </div>
 
@@ -1030,8 +1119,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, phone, city, country..."
-                  aria-label="Search visitors and leads"
+                  placeholder="Search source, country, city, device..."
+                  aria-label="Search visitor sessions"
                   className="min-h-[38px] w-full rounded-lg border border-zinc-300 bg-white pl-8 pr-3 py-1.5 text-base sm:text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-amber-500 focus:outline-none"
                 />
               </div>
@@ -1054,13 +1143,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
               {/* Segmented Filter */}
               <div
                 role="group"
-                aria-label="Filter visitors and leads"
+                aria-label="Filter visitor sessions"
                 className="inline-flex max-w-full flex-wrap items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5"
               >
                 {(
                   [
                     { id: 'all', label: 'All' },
-                    { id: 'submitted', label: 'Leads' },
+                    { id: 'instagram', label: 'Instagram' },
+                    { id: 'facebook', label: 'Facebook' },
+                    { id: 'tiktok', label: 'TikTok' },
                     { id: 'whatsapp', label: 'WhatsApp' },
                     { id: 'gumroad', label: 'Gumroad' },
                   ] as const
@@ -1088,7 +1179,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
           {filteredRows.length === 0 ? (
             <div className="px-5 py-12 text-center text-sm text-zinc-500">
               {dateFilteredRows.length === 0
-                ? 'No visitors or leads recorded for the selected date/month.'
+                ? 'No visitor sessions recorded for the selected date/month.'
                 : 'No records match your current search or filters.'}
             </div>
           ) : (
@@ -1096,12 +1187,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
-                    <th className="px-4 py-3">Full Name</th>
-                    <th className="px-4 py-3">WhatsApp Number</th>
-                    <th className="px-4 py-3">Country</th>
-                    <th className="px-4 py-3">City</th>
-                    <th className="px-4 py-3">Device &amp; OS</th>
                     <th className="px-4 py-3">Traffic Source</th>
+                    <th className="px-4 py-3">IP Country</th>
+                    <th className="px-4 py-3">IP City</th>
+                    <th className="px-4 py-3">Device &amp; OS</th>
                     <th className="px-4 py-3 text-center">WhatsApp Clicked</th>
                     <th className="px-4 py-3 text-center">Gumroad Clicked</th>
                     <th className="px-4 py-3 text-right">Date / Time</th>
@@ -1109,53 +1198,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {filteredRows.map((row) => {
-                    const waDigits = sanitizePhoneForWhatsApp(row.whatsapp_number);
-                    const greeting = encodeURIComponent(
-                      `Hello ${row.full_name || ''}! Thanks for checking out AI Viral Studio from ${
-                        row.city ? `${row.city}, ` : ''
-                      }${row.country}. Let me know if you need any help joining the course!`,
-                    );
+                    const source = getRowTrafficSource(row);
+                    const style = SOURCE_STYLE[source];
+                    const waClicked = getRowWhatsAppClicked(row);
+                    const gumroadClicked = getRowGumroadClicked(row);
 
                     return (
                       <tr key={row.session_id} className="hover:bg-zinc-50/70">
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-zinc-800">
-                          {row.full_name?.trim() ? (
-                            row.full_name
-                          ) : (
-                            <span className="font-normal text-zinc-400">
-                              Anonymous Visitor
-                            </span>
-                          )}
-                        </td>
-
                         <td className="whitespace-nowrap px-4 py-3">
-                          {row.whatsapp_number && waDigits.length >= 7 ? (
-                            <div className="flex items-center gap-2.5">
-                              <span className="font-mono text-xs font-semibold text-zinc-800 tabular-nums">
-                                {row.whatsapp_number}
-                              </span>
-                              <a
-                                href={`https://api.whatsapp.com/send?phone=${waDigits}&text=${greeting}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-green-700"
-                              >
-                                <MessageCircle className="h-3 w-3" />
-                                <span>Chat on WhatsApp</span>
-                                <ExternalLink className="h-2.5 w-2.5 opacity-80" />
-                              </a>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-zinc-400">Not submitted</span>
-                          )}
+                          <span
+                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${style.badge}`}
+                          >
+                            {source}
+                          </span>
                         </td>
 
-                        <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-zinc-700">
-                          {row.country || 'Unknown'}
+                        <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-zinc-800">
+                          {getRowCountry(row)}
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-zinc-600">
-                          {row.city || '—'}
+                          {getRowCity(row) || '—'}
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-zinc-600">
@@ -1166,31 +1229,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = memo(({ onExitAdmin }) =>
                           <span>{row.browser_os}</span>
                         </td>
 
-                        <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-zinc-700">
-                          {row.traffic_source || 'Direct'}
-                        </td>
-
                         <td className="whitespace-nowrap px-4 py-3 text-center">
                           <span
                             className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-                              row.clicked_whatsapp
+                              waClicked
                                 ? 'border border-green-200 bg-green-50 text-green-700'
                                 : 'border border-zinc-200 bg-zinc-50 text-zinc-500'
                             }`}
                           >
-                            {row.clicked_whatsapp ? 'Yes' : 'No'}
+                            {waClicked ? 'Yes' : 'No'}
                           </span>
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-3 text-center">
                           <span
                             className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-                              row.clicked_gumroad
+                              gumroadClicked
                                 ? 'border border-amber-200 bg-amber-50 text-amber-700'
                                 : 'border border-zinc-200 bg-zinc-50 text-zinc-500'
                             }`}
                           >
-                            {row.clicked_gumroad ? 'Yes' : 'No'}
+                            {gumroadClicked ? 'Yes' : 'No'}
                           </span>
                         </td>
 

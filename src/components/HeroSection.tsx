@@ -6,14 +6,13 @@ import { HeroVideoPlayer } from './HeroVideoPlayer';
 interface HeroSectionProps {
   language: Language;
   t: TranslationContent;
-  isVideoUnlocked?: boolean;
 }
 
 const SMOOTH_EASE = [0.22, 1, 0.36, 1] as const;
 
 const splitWords = (text: string): string[] => text.trim().split(/\s+/).filter(Boolean);
 
-export const HeroSection: React.FC<HeroSectionProps> = memo(({ language, t, isVideoUnlocked = true }) => {
+export const HeroSection: React.FC<HeroSectionProps> = memo(({ language, t }) => {
   const { prefixWords, highlightWords, suffixWords } = useMemo(
     () => ({
       prefixWords: splitWords(t.hero.headlinePrefix),
@@ -120,7 +119,7 @@ export const HeroSection: React.FC<HeroSectionProps> = memo(({ language, t, isVi
             })}
           </h1>
 
-          <HeroVideoPlayer language={language} isUnlocked={isVideoUnlocked} />
+          <HeroVideoPlayer language={language} />
         </div>
       </div>
     </section>

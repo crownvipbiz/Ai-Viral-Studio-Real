@@ -14,11 +14,7 @@ import { PayoutsSection } from './components/PayoutsSection';
 import { DualRegionCheckout } from './components/DualRegionCheckout';
 import { WhatsAppSupportSection } from './components/WhatsAppSupportSection';
 import { FooterAndStickyBar } from './components/FooterAndStickyBar';
-import { LeadCaptureModal } from './components/LeadCaptureModal';
-import {
-  hasVisitorSubmittedLead,
-  recordInitialVisit,
-} from './services/analyticsService';
+import { recordInitialVisit } from './services/analyticsService';
 
 const AdminPortal = lazy(() =>
   import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal })),
@@ -39,9 +35,6 @@ export default function App() {
   const [highlightedRegion, setHighlightedRegion] = useState<'pakistan' | 'international'>('pakistan');
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => isAdminLocation());
   const [adminVisitNonce, setAdminVisitNonce] = useState<number>(0);
-  const [showLeadModal, setShowLeadModal] = useState<boolean>(
-    () => !isAdminLocation() && !hasVisitorSubmittedLead(),
-  );
 
   const visitTrackedRef = useRef(false);
   const t = TRANSLATIONS[language];
@@ -53,13 +46,7 @@ export default function App() {
 
   useEffect(() => {
     const syncRoute = () => {
-      const admin = isAdminLocation();
-      setIsAdminRoute(admin);
-      if (admin) {
-        setShowLeadModal(false);
-      } else if (!hasVisitorSubmittedLead()) {
-        setShowLeadModal(true);
-      }
+      setIsAdminRoute(isAdminLocation());
     };
 
     window.addEventListener('hashchange', syncRoute);
@@ -82,7 +69,6 @@ export default function App() {
     } catch {
       window.location.hash = ADMIN_HASH;
     }
-    setShowLeadModal(false);
     setAdminVisitNonce((n) => n + 1);
     setIsAdminRoute(true);
   }, []);
@@ -94,7 +80,6 @@ export default function App() {
       window.location.hash = '';
     }
     setIsAdminRoute(false);
-    setShowLeadModal(!hasVisitorSubmittedLead());
   }, []);
 
   if (isAdminRoute) {
@@ -119,11 +104,7 @@ export default function App() {
         <Header language={language} onLanguageChange={setLanguage} t={t} />
 
         <main>
-          <HeroSection
-            language={language}
-            t={t}
-            isVideoUnlocked={!showLeadModal}
-          />
+          <HeroSection language={language} t={t} />
           <OfficialAccountsCarousel t={t} />
           <PayoutsSection language={language} t={t} />
           <DualRegionCheckout
@@ -139,12 +120,6 @@ export default function App() {
           language={language}
           t={t}
           onOpenAdmin={handleOpenAdmin}
-        />
-
-        <LeadCaptureModal
-          isOpen={showLeadModal}
-          t={t}
-          onComplete={() => setShowLeadModal(false)}
         />
       </div>
     </MotionConfig>

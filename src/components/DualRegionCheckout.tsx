@@ -387,7 +387,7 @@ export const DualRegionCheckout: React.FC<DualRegionCheckoutProps> = memo(({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => {
-                  void trackGumroadClick(intlCountry.trim() || undefined);
+                  void trackGumroadClick();
                 }}
                 className="cta-glow-amber inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 px-5 py-3 text-sm font-semibold tracking-[0.015em] text-zinc-800 hover:-translate-y-0.5 hover:from-amber-300 hover:to-yellow-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >

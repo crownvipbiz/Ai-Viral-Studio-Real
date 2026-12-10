@@ -1,18 +1,17 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Lock, Play, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { HERO_VIDEO } from '../data/courseData';
 import { Language } from '../data/translations';
 
 interface HeroVideoPlayerProps {
   language: Language;
-  isUnlocked?: boolean;
 }
 
 const SMOOTH_EASE = [0.22, 1, 0.36, 1] as const;
 
 export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
-  ({ language, isUnlocked = true }) => {
+  ({ language }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -49,7 +48,6 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
     }, []);
 
     const safePlayVideo = useCallback(() => {
-      if (!isUnlocked) return;
       const video = videoRef.current;
       if (!video) return;
       try {
@@ -60,10 +58,9 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
       } catch {
         // Ignore autoplay promise rejections
       }
-    }, [isUnlocked]);
+    }, []);
 
     const unlockAudio = useCallback(() => {
-      if (!isUnlocked) return;
       setIsMuted(false);
       const video = videoRef.current;
       if (video) {
@@ -77,11 +74,10 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
       if (!HERO_VIDEO.mp4Src) {
         ensureAudioContextRunning();
       }
-    }, [ensureAudioContextRunning, isUnlocked, safePlayVideo]);
+    }, [ensureAudioContextRunning, safePlayVideo]);
 
-    // Sync muted property and trigger muted autoplay as soon as video unlocks & mounts
+    // Sync muted property and trigger muted autoplay immediately on mount
     useEffect(() => {
-      if (!isUnlocked) return;
       const video = videoRef.current;
       if (!video) return;
       try {
@@ -91,7 +87,7 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
         // Ignore
       }
       safePlayVideo();
-    }, [isMuted, isUnlocked, safePlayVideo]);
+    }, [isMuted, safePlayVideo]);
 
     // Pause procedural canvas work when off-screen
     useEffect(() => {
@@ -112,9 +108,9 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
       return () => observer.disconnect();
     }, []);
 
-    // Listen for first user interaction ONLY after the video player is unlocked
+    // Unmute on first user interaction anywhere on the page
     useEffect(() => {
-      if (!isUnlocked || hasInteractedRef.current) return;
+      if (hasInteractedRef.current) return;
 
       const cleanup = () => {
         window.removeEventListener('click', handleFirstInteraction, true);
@@ -128,11 +124,6 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
         }
 
         const target = event.target as Node | null;
-        const targetEl = target instanceof Element ? target : null;
-        if (targetEl?.closest('[role="dialog"]')) {
-          return;
-        }
-
         hasInteractedRef.current = true;
         cleanup();
 
@@ -151,11 +142,10 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
       window.addEventListener('keydown', handleFirstInteraction, true);
 
       return cleanup;
-    }, [isUnlocked, unlockAudio]);
+    }, [unlockAudio]);
 
-    // Fallback canvas stream only when unlocked AND mp4Src is empty
+    // Fallback canvas stream only when mp4Src is empty
     useEffect(() => {
-      if (!isUnlocked) return;
       if (HERO_VIDEO.mp4Src) {
         setUseCanvasVisual(false);
         safePlayVideo();
@@ -244,7 +234,7 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
       return () => {
         cancelAnimationFrame(animId);
       };
-    }, [isUnlocked, safePlayVideo]);
+    }, [safePlayVideo]);
 
     useEffect(() => {
       return () => {
@@ -255,7 +245,6 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
     }, []);
 
     const handleToggleMute = useCallback(() => {
-      if (!isUnlocked) return;
       hasInteractedRef.current = true;
       setIsMuted((prev) => {
         const nextMuted = !prev;
@@ -270,37 +259,7 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
         }
         return nextMuted;
       });
-    }, [isUnlocked, safePlayVideo]);
-
-    if (!isUnlocked) {
-      return (
-        <>
-          <div
-            ref={containerRef}
-            className="relative mt-5 flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 px-6 text-center shadow-sm select-none"
-            role="region"
-            aria-label="Course preview locked until entry form submission"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-300 bg-white text-amber-600 shadow-xs">
-              <Lock className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <p className="mt-3 font-display text-base font-bold text-zinc-800 sm:text-lg">
-              16:9 Course Demo Video Locked
-            </p>
-            <p className="mt-1 max-w-md text-xs text-zinc-500 sm:text-sm">
-              Complete the quick entry form to unlock and watch the live viral AI video demo.
-            </p>
-          </div>
-
-          <div className="mt-5 flex w-full justify-center">
-            <div className="inline-flex min-h-[48px] w-full max-w-sm items-center justify-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-8 py-3 text-sm font-semibold text-amber-800 sm:w-auto sm:min-w-[300px]">
-              <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="whitespace-nowrap">Submit Entry Form to Play Video</span>
-            </div>
-          </div>
-        </>
-      );
-    }
+    }, [safePlayVideo]);
 
     return (
       <>
@@ -322,7 +281,7 @@ export const HeroVideoPlayer: React.FC<HeroVideoPlayerProps> = memo(
             aria-hidden={!useCanvasVisual}
           />
 
-          {/* Native HTML5 Video Player (mounts and plays only after entry form submission) */}
+          {/* Native HTML5 Video Player */}
           <video
             ref={videoRef}
             src={HERO_VIDEO.mp4Src || undefined}

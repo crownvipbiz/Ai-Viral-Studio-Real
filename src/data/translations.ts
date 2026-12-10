@@ -131,30 +131,6 @@ export interface TranslationContent {
     description: string;
     number: string;
   };
-  leadModal: {
-    kicker: string;
-    title: string;
-    subtitle: string;
-    fullNameLabel: string;
-    fullNamePlaceholder: string;
-    countryLabel: string;
-    countryPlaceholder: string;
-    otherCountryOption: string;
-    customCountryPlaceholder: string;
-    cityLabel: string;
-    cityPlaceholder: string;
-    whatsappLabel: string;
-    whatsappPlaceholder: string;
-    dialCodeHint: string;
-    ctaButton: string;
-    errors: {
-      fullNameRequired: string;
-      countryRequired: string;
-      cityRequired: string;
-      whatsappRequired: string;
-      whatsappInvalid: string;
-    };
-  };
   stickyBar: {
     pakistanCta: string;
     internationalCta: string;
@@ -355,30 +331,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         'For any questions, any help, or if you want to ask anything, please feel free to ask and contact our customer support number.',
       number: '+923376579269',
     },
-    leadModal: {
-      kicker: 'AI Viral Studio · Quick Entry',
-      title: 'Watch Live Viral Videos & Course Details',
-      subtitle: 'Enter your correct details once to unlock the website',
-      fullNameLabel: 'Full Name',
-      fullNamePlaceholder: 'e.g. Hamza Ali / Rohan Verma',
-      countryLabel: 'Country',
-      countryPlaceholder: 'Select your country',
-      otherCountryOption: 'Other',
-      customCountryPlaceholder: 'Enter your country name',
-      cityLabel: 'City',
-      cityPlaceholder: 'e.g. Lahore, Karachi, Dubai, Delhi',
-      whatsappLabel: 'WhatsApp Phone Number',
-      whatsappPlaceholder: '300 1234567',
-      dialCodeHint: '',
-      ctaButton: 'Continue to Website',
-      errors: {
-        fullNameRequired: 'Please enter your full name.',
-        countryRequired: 'Please select or enter your country.',
-        cityRequired: 'Please enter your city name.',
-        whatsappRequired: 'Please enter your WhatsApp phone number.',
-        whatsappInvalid: 'Please enter a valid WhatsApp number (7–15 digits).',
-      },
-    },
     stickyBar: {
       pakistanCta: '🇵🇰 Buy Pakistan',
       internationalCta: '🌍 Buy International',
@@ -578,30 +530,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         'किसी भी सवाल, किसी भी मदद या कुछ भी पूछने के लिए बेझिझक हमारे कस्टमर सपोर्ट नंबर पर संपर्क करें।',
       number: '+923376579269',
     },
-    leadModal: {
-      kicker: 'AI Viral Studio · तुरंत एक्सेस',
-      title: 'लाइव वायरल वीडियो और कोर्स डिटेल्स देखें',
-      subtitle: 'Enter your correct details once to unlock the website',
-      fullNameLabel: 'पूरा नाम (Full Name)',
-      fullNamePlaceholder: 'जैसे: हमज़ा अली / रोहन वर्मा',
-      countryLabel: 'देश (Country)',
-      countryPlaceholder: 'अपना देश चुनें',
-      otherCountryOption: 'Other (अन्य देश)',
-      customCountryPlaceholder: 'अपने देश का नाम लिखें',
-      cityLabel: 'शहर (City)',
-      cityPlaceholder: 'जैसे: Delhi, Mumbai, Lahore, Dubai',
-      whatsappLabel: 'WhatsApp फोन नंबर',
-      whatsappPlaceholder: '98765 43210',
-      dialCodeHint: '',
-      ctaButton: 'Continue to Website',
-      errors: {
-        fullNameRequired: 'कृपया अपना पूरा नाम दर्ज करें।',
-        countryRequired: 'कृपया अपना देश चुनें या दर्ज करें।',
-        cityRequired: 'कृपया अपने शहर का नाम दर्ज करें।',
-        whatsappRequired: 'कृपया अपना WhatsApp नंबर दर्ज करें।',
-        whatsappInvalid: 'कृपया सही WhatsApp नंबर दर्ज करें (7–15 अंक)।',
-      },
-    },
     stickyBar: {
       pakistanCta: '🇵🇰 पाकिस्तान खरीदें',
       internationalCta: '🌍 इंटरनेशनल खरीदें',
@@ -800,30 +728,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       description:
         'For any questions, any help, or if you want to ask anything, please feel free to ask and contact our customer support number.',
       number: '+923376579269',
-    },
-    leadModal: {
-      kicker: 'AI Viral Studio · Quick Entry',
-      title: 'Continue to Live Video & Course',
-      subtitle: 'Enter your correct details once to unlock the website',
-      fullNameLabel: 'Full Name',
-      fullNamePlaceholder: 'e.g. Hamza Ali / Tariq Mahmood',
-      countryLabel: 'Country',
-      countryPlaceholder: 'Select your country',
-      otherCountryOption: 'Other',
-      customCountryPlaceholder: 'Enter your country name',
-      cityLabel: 'City',
-      cityPlaceholder: 'e.g. Lahore, Dubai, London, Delhi',
-      whatsappLabel: 'WhatsApp Phone Number',
-      whatsappPlaceholder: '300 1234567',
-      dialCodeHint: '',
-      ctaButton: 'Continue to Website',
-      errors: {
-        fullNameRequired: 'Please enter your full name.',
-        countryRequired: 'Please select or enter your country.',
-        cityRequired: 'Please enter your city name.',
-        whatsappRequired: 'Please enter your WhatsApp phone number.',
-        whatsappInvalid: 'Please enter a valid WhatsApp number (7–15 digits).',
-      },
     },
     stickyBar: {
       pakistanCta: '🇵🇰 Buy Pakistan',
